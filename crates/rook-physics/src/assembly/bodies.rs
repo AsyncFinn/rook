@@ -459,7 +459,7 @@ impl Physics {
 
     /// The solver and collision groups for a part's collider. Groups that
     /// don't collide don't push each other; they still touch unless
-    /// Workspace.TouchesUseCollisionGroups is on (creator-docs).
+    /// Workspace's touch setting says otherwise (see `read_workspace`).
     pub(crate) fn interaction_groups(
         &self,
         dom: &Dom,

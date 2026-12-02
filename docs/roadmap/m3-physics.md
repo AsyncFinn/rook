@@ -18,15 +18,13 @@ Rapier underneath, Roblox's rules on top, every rule checked in Studio.
      - Hinge servo easing and `MotorMaxAcceleration`.
      - Movers solved with the constraints, as Roblox does, and their
        `GetLastForce`.
-     - Which assembly and root Roblox picks (several anchored parts,
-       equal candidates); legacy automatic joints as parts move; a saved
-       disabled WeldConstraint.
-     - When touches end and which part fires first; the old
-       `CollisionGroups` string; `TouchEventsUseCollisionGroups`.
-     - Query result order; regions finding parts made this frame;
-       `OverlapParams.Tolerance` and the overlap threshold; TouchInterest
-       for `GetTouchingParts`; `Shapecast` and `ArePartsTouchingOthers`.
-     - Whether `Mouse.Hit`'s ray acts as the `Default` group.
+     - BulkMoveTo's `FireCFrameChanged`.
+     - When touches start and end.
+     - Query result order; regions missing parts made this frame;
+       `BruteForceAllSlow`; overlap candidates by `Size` box;
+       TouchInterest for `GetTouchingParts`; `Shapecast` and
+       `ArePartsTouchingOthers` (all measured, see
+       [queries](../behavior/physics/queries.md)).
      - Out: the remaining constraints, buoyancy and adaptive timesteps
        (M15).
    - *Evidence*: the [stubs](../guide/stubs.md) rows taken over by this

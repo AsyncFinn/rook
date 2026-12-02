@@ -24,6 +24,7 @@ pub(crate) struct Props {
     pub(crate) fallen_height: PropertyId,
     group_data: PropertyId,
     pub(crate) touches_use_groups: PropertyId,
+    pub(crate) touch_events_use_groups: PropertyId,
     /// Each face's ParamA, ParamB and SurfaceInput, which drive RotateV
     /// and RotateP.
     pub(crate) surface_inputs: Vec<PropertyId>,
@@ -66,6 +67,7 @@ impl Props {
             fallen_height: p(ws, "FallenPartsDestroyHeight")?,
             group_data: p(ws, "CollisionGroupData")?,
             touches_use_groups: p(ws, "TouchesUseCollisionGroups")?,
+            touch_events_use_groups: p(ws, "TouchEventsUseCollisionGroups")?,
             surface_inputs: ["Top", "Bottom", "Left", "Right", "Front", "Back"]
                 .iter()
                 .flat_map(|face| {
@@ -114,6 +116,7 @@ impl Props {
             || p == self.fallen_height
             || p == self.group_data
             || p == self.touches_use_groups
+            || p == self.touch_events_use_groups
     }
 
     /// Changes that move a body.

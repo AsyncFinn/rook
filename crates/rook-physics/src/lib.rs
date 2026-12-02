@@ -196,8 +196,8 @@ pub struct Physics {
     /// Which part each collider belongs to.
     pub(crate) colliders: FxHashMap<ColliderHandle, InstanceId>,
     groups: CollisionGroups,
-    /// Workspace.TouchesUseCollisionGroups: whether groups that don't
-    /// collide also don't touch.
+    /// Workspace.TouchEventsUseCollisionGroups, or TouchesUseCollisionGroups
+    /// at its Default: whether groups that don't collide also don't touch.
     pub(crate) touches_use_groups: bool,
     touch: contacts::Tracker,
     /// Mover instances seen in the world (some may have left it since).
@@ -415,9 +415,17 @@ impl Physics {
         std::mem::take(&mut self.reached)
     }
 
-    /// Touched and TouchEnded events since the last call, in order.
-    pub fn take_touches(&mut self) -> Vec<contacts::Touch> {
-        self.touch.take()
+    /// Touched and TouchEnded events since the last call, in order, each
+    /// firing first on the part made first, as in Studio (whatever the
+    /// order the parts entered Workspace in).
+    pub fn take_touches(&mut self, dom: &Dom) -> Vec<contacts::Touch> {
+        let mut touches = self.touch.take();
+        for t in &mut touches {
+            if dom.creation_order(t.other) < dom.creation_order(t.part) {
+                std::mem::swap(&mut t.part, &mut t.other);
+            }
+        }
+        touches
     }
 
     /// A number that changes whenever what queries see may have: compare

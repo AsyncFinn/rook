@@ -218,8 +218,14 @@ impl Physics {
             self.fallen_height = h;
         }
         let groups = CollisionGroups::read(dom);
-        let touches_use_groups =
-            dom.property(ws, props.touches_use_groups) == Some(Value::Bool(true));
+        // TouchEventsUseCollisionGroups (a RolloutState) decides when it's
+        // Disabled (1) or Enabled (2); at Default (0) the older bool does
+        // (measured with each combination saved in a place).
+        let touches_use_groups = match dom.property(ws, props.touch_events_use_groups) {
+            Some(Value::Enum(1)) => false,
+            Some(Value::Enum(2)) => true,
+            _ => dom.property(ws, props.touches_use_groups) == Some(Value::Bool(true)),
+        };
         if groups != self.groups || touches_use_groups != self.touches_use_groups {
             self.groups = groups;
             self.touches_use_groups = touches_use_groups;

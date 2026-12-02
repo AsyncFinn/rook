@@ -74,7 +74,7 @@ impl Physics {
             let reached = RefCell::new(FxHashMap::default());
             let near = self.overlapping(
                 dom,
-                (&ball, pose),
+                (&ball, pose, 0.0),
                 &Filter::default(),
                 0,
                 None,

@@ -106,7 +106,7 @@ fn parts_come_to_rest_on_the_smooth_surface() {
         physics.sync(&mut dom);
         physics.step(1.0 / 60.0);
         physics.write_back(&mut dom);
-        touches.extend(physics.take_touches());
+        touches.extend(physics.take_touches(&dom));
     }
     for (id, y) in [(ball, 43.833), (grass, 46.5), (brick, 44.5)] {
         let at = position(&dom, id);
@@ -199,7 +199,11 @@ fn bounds_queries_skip_terrain_and_touching_parts_find_it() {
         Vec3::splat(4.0),
         true,
     );
-    assert!(physics.parts_in_part(&mut dom, probe, &none, 0).is_empty());
+    assert!(
+        physics
+            .parts_in_part(&mut dom, probe, &none, 0, 0.0)
+            .is_empty()
+    );
     assert_eq!(
         physics.touching_parts(&mut dom, probe, false),
         vec![terrain]

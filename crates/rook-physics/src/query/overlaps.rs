@@ -3,21 +3,21 @@
 use super::*;
 
 impl Physics {
-    /// Parts whose collider overlaps `shape` at `pose` by `test`, in id
-    /// order (Approximation: Roblox's order is its own; parts made in
-    /// order came back in that order), at most `max` of them (0: all).
+    /// Parts whose collider overlaps `shape` at `pose`, its bounds grown
+    /// by `margin`, by `test`, in id order (Approximation: Roblox lists
+    /// them in space, docs/behavior/physics/queries.md#order-and-timing),
+    /// at most `max` of them (0: all).
     pub(crate) fn overlapping(
         &self,
         dom: &Dom,
-        query: (&dyn Shape, Pose),
+        (shape, pose, margin): (&dyn Shape, Pose, f32),
         filter: &Filter,
         max: usize,
         skip: Option<InstanceId>,
         test: impl Fn(InstanceId, &Collider) -> bool,
     ) -> Vec<InstanceId> {
-        let (shape, pose) = query;
         let accept = self.part_filter(dom, filter);
-        let aabb = shape.compute_aabb(&pose);
+        let aabb = shape.compute_aabb(&pose).loosened(margin);
         let mut found: Vec<InstanceId> = self
             .world
             .query_pipeline()
@@ -79,23 +79,31 @@ impl Physics {
         found
     }
 
-    /// `WorldRoot:GetPartsInPart`: parts whose shape overlaps `part`'s.
-    /// The part needn't be in Workspace (observed).
+    /// `WorldRoot:GetPartsInPart`: parts whose shape overlaps `part`'s, or
+    /// comes within `tolerance` (`OverlapParams.Tolerance`) of it (measured:
+    /// a gap of 0.03 needs a Tolerance over 0.03). The part needn't be in
+    /// Workspace (observed).
     pub fn parts_in_part(
         &mut self,
         dom: &mut Dom,
         part: InstanceId,
         filter: &Filter,
         max: usize,
+        tolerance: f32,
     ) -> Vec<InstanceId> {
         profiling::scope!("Physics::parts_in_part");
         self.prepare(dom);
         let Some((shape, pose)) = shape::world_shape(dom, &mut self.saved, part) else {
             return Vec::new();
         };
-        self.overlapping(dom, (&*shape, pose), filter, max, Some(part), |_, co| {
-            overlaps(&*shape, &pose, co)
-        })
+        self.overlapping(
+            dom,
+            (&*shape, pose, tolerance),
+            filter,
+            max,
+            Some(part),
+            |_, co| overlaps_within(&*shape, &pose, co, tolerance),
+        )
     }
 
     /// `BasePart:GetTouchingParts`: Workspace parts overlapping `part`,
@@ -175,22 +183,31 @@ impl Physics {
 }
 
 /// How far shapes must overlap to count as touching, in studs, so faces
-/// that only meet (within float error, far from the origin) don't.
-/// Inference: Studio counts 0.01 studs of overlap and not faces that meet.
-pub(super) const OVERLAP: f32 = 1e-3;
+/// that only meet don't (measured near the origin, where float error is
+/// small: 0.00018 studs of overlap didn't count, 0.0002 did, for
+/// `GetPartsInPart`, `GetTouchingParts` and `ArePartsTouchingOthers` alike).
+pub(crate) const OVERLAP: f32 = 1.9e-4;
 
 /// Whether `shape` at `pose` overlaps a collider by more than [`OVERLAP`].
 pub(super) fn overlaps(shape: &dyn Shape, pose: &Pose, co: &Collider) -> bool {
+    overlaps_within(shape, pose, co, 0.0)
+}
+
+/// Whether `shape` at `pose` overlaps a collider by more than [`OVERLAP`]
+/// once `margin` of gap counts as overlap.
+pub(super) fn overlaps_within(shape: &dyn Shape, pose: &Pose, co: &Collider, margin: f32) -> bool {
     let deep = |other: &dyn Shape| {
-        parry::contact(pose, shape, co.position(), other, 0.0)
+        parry::contact(pose, shape, co.position(), other, margin)
             .ok()
             .flatten()
-            .is_some_and(|c| c.dist < -OVERLAP)
+            .is_some_and(|c| c.dist < margin - OVERLAP)
     };
     match co.shape().as_trimesh() {
         // Terrain: parry's contact query takes its triangles one at a time.
         Some(mesh) => {
-            let local = shape.compute_aabb(&(co.position().inverse() * *pose));
+            let local = shape
+                .compute_aabb(&(co.position().inverse() * *pose))
+                .loosened(margin);
             mesh.bvh()
                 .intersect_aabb(&local)
                 .any(|i| deep(&mesh.triangle(i)))

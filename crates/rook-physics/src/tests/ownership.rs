@@ -40,7 +40,7 @@ fn a_server_leaves_client_owned_assemblies_where_the_client_puts_them() {
     physics.sync(&mut dom);
     physics.step(1.0 / 60.0);
     physics.write_back(&mut dom);
-    let touches = physics.take_touches();
+    let touches = physics.take_touches(&dom);
     assert!(
         touches
             .iter()

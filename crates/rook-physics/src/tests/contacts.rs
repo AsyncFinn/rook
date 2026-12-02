@@ -38,7 +38,7 @@ fn run(physics: &mut Physics, dom: &mut Dom, seconds: f64) -> Vec<Touch> {
         physics.sync(dom);
         physics.step(1.0 / 60.0);
         physics.write_back(dom);
-        touches.extend(physics.take_touches());
+        touches.extend(physics.take_touches(dom));
     }
     touches
 }
@@ -162,6 +162,15 @@ fn collision_group_data_round_trips() {
 }
 
 #[test]
+fn older_collision_groups_string_is_read() {
+    let groups = CollisionGroups::decode_legacy("Default^0^-1\\RookOld^1^-3").unwrap();
+    let pairs: Vec<_> = groups.0.iter().map(|g| (g.name.as_str(), g.mask)).collect();
+    assert_eq!(pairs, [("Default", -1), ("RookOld", -3)]);
+    assert!(!groups.collidable("RookOld", "RookOld"));
+    assert!(CollisionGroups::decode_legacy("").is_none());
+}
+
+#[test]
 fn collision_groups_follow_studio() {
     let mut g = CollisionGroups::default();
     g.register("A").unwrap();
@@ -206,6 +215,23 @@ fn collision_groups_follow_studio() {
 
 fn touches_of(touches: &[Touch], began: bool) -> usize {
     touches.iter().filter(|t| t.began == began).count()
+}
+
+/// The part made first fires first (measured in Studio with every order
+/// of making and parenting a floor and a falling block), even when the
+/// later one reuses a destroyed instance's slot.
+#[test]
+fn the_part_made_first_fires_first() {
+    let mut dom = Dom::new();
+    let spare = block(&mut dom, Vec3::new(50.0, 0.0, 0.0), true);
+    let drop = block(&mut dom, Vec3::new(0.0, 5.0, 0.0), false);
+    dom.destroy(spare).unwrap();
+    let floor = floor(&mut dom);
+    assert!(dom.creation_order(floor) > dom.creation_order(drop));
+    let mut physics = Physics::new();
+    let touches = run(&mut physics, &mut dom, 1.0);
+    let first = touches[0];
+    assert_eq!((first.part, first.other, first.began), (drop, floor, true));
 }
 
 #[test]
@@ -272,22 +298,32 @@ fn groups_that_dont_collide_pass_through_but_still_touch() {
     assert!(position(&dom, drop).y < -5.0, "fell through");
     assert_eq!(touches_of(&touches, true), 1, "{touches:?}");
 
-    // With TouchesUseCollisionGroups they don't touch either.
-    let mut dom = Dom::new();
-    floor(&mut dom);
-    let drop = block(&mut dom, Vec3::new(0.0, 5.0, 0.0), false);
-    g.write(&mut dom).unwrap();
-    let ws = dom.find_service("Workspace").unwrap();
-    set(&mut dom, ws, "TouchesUseCollisionGroups", Value::Bool(true));
-    set(
-        &mut dom,
-        drop,
-        "CollisionGroup",
-        Value::String("Ghosts".into()),
-    );
-    let mut physics = Physics::new();
-    let touches = run(&mut physics, &mut dom, 1.0);
-    assert!(touches.is_empty(), "{touches:?}");
+    // Whether they still touch, as each combination of Workspace's two
+    // settings saved in a place decided in Studio: the RolloutState wins
+    // unless it's at Default.
+    for (old, rollout, touch) in [(true, 0, false), (false, 2, false), (true, 1, true)] {
+        let mut dom = Dom::new();
+        floor(&mut dom);
+        let drop = block(&mut dom, Vec3::new(0.0, 5.0, 0.0), false);
+        g.write(&mut dom).unwrap();
+        let ws = dom.find_service("Workspace").unwrap();
+        set(&mut dom, ws, "TouchesUseCollisionGroups", Value::Bool(old));
+        set(
+            &mut dom,
+            ws,
+            "TouchEventsUseCollisionGroups",
+            Value::Enum(rollout),
+        );
+        set(
+            &mut dom,
+            drop,
+            "CollisionGroup",
+            Value::String("Ghosts".into()),
+        );
+        let mut physics = Physics::new();
+        let touches = run(&mut physics, &mut dom, 1.0);
+        assert_eq!(!touches.is_empty(), touch, "{old} {rollout}: {touches:?}");
+    }
 }
 
 /// A rubber block at rest on a rubber ramp at 30°, which holds it.

@@ -443,9 +443,19 @@ fn parts_in_part_use_real_shapes_and_skip_the_part() {
     );
     let mut physics = Physics::new();
     let f = Filter::default();
-    assert!(physics.parts_in_part(&mut dom, probe, &f, 0).is_empty());
-    assert_eq!(physics.parts_in_part(&mut dom, inner, &f, 0), vec![ball]);
-    assert_eq!(physics.parts_in_part(&mut dom, ball, &f, 0), vec![inner]);
+    assert!(
+        physics
+            .parts_in_part(&mut dom, probe, &f, 0, 0.0)
+            .is_empty()
+    );
+    assert_eq!(
+        physics.parts_in_part(&mut dom, inner, &f, 0, 0.0),
+        vec![ball]
+    );
+    assert_eq!(
+        physics.parts_in_part(&mut dom, ball, &f, 0, 0.0),
+        vec![inner]
+    );
 }
 
 #[test]
@@ -704,4 +714,31 @@ fn a_wedge_rises_out_of_a_block() {
     let mut physics = Physics::new();
     let rise = physics.rise_out_of_parts(&mut dom, &[(wedge, CFrame::IDENTITY)]);
     assert!((rise - 2.0).abs() < 1e-3, "{rise}");
+}
+
+/// As measured near the origin in Studio: 2-stud cubes overlapping by
+/// 0.00018 studs don't count, by 0.0002 they do, and `Tolerance` counts a
+/// gap smaller than it (a 0.03 gap needs a Tolerance over 0.03).
+#[test]
+fn parts_in_part_threshold_and_tolerance() {
+    let found = |offset: f32, tolerance: f32| {
+        let mut dom = Dom::new();
+        let a = part(&mut dom, Vec3::new(0.0, 10.0, 0.0), Vec3::splat(2.0), true);
+        part(
+            &mut dom,
+            Vec3::new(0.0, 12.0 + offset, 0.0),
+            Vec3::splat(2.0),
+            true,
+        );
+        let mut physics = Physics::new();
+        physics
+            .parts_in_part(&mut dom, a, &Filter::default(), 0, tolerance)
+            .len()
+    };
+    assert_eq!(found(-0.00018, 0.0), 0);
+    assert_eq!(found(-0.0002, 0.0), 1);
+    assert_eq!(found(0.0, 0.0), 0);
+    assert_eq!(found(0.03, 0.02), 0);
+    assert_eq!(found(0.03, 0.04), 1);
+    assert_eq!(found(0.01, 0.05), 1);
 }

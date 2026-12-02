@@ -295,6 +295,32 @@ fn a_cluster_between_anchored_parts_joins_the_newest_joint() {
     assert_eq!(asm.members.len(), 1);
 }
 
+/// As measured in Studio: a larger (or higher RootPriority) anchored part
+/// wins over the newer joint, and "newer" means made later, even when the
+/// newer joint reuses an older instance's slot.
+#[test]
+fn a_cluster_picks_its_anchor_by_size_then_the_newest_joint() {
+    let mut dom = Dom::new();
+    let a = block(&mut dom, Vec3::ZERO, true);
+    let c = block(&mut dom, Vec3::new(2.0, 0.0, 0.0), false);
+    let b = block(&mut dom, Vec3::new(4.0, 0.0, 0.0), true);
+    let spare = block(&mut dom, Vec3::new(50.0, 0.0, 0.0), true);
+    let old = weld(&mut dom, b, c);
+    dom.destroy(spare).unwrap();
+    let new = weld(&mut dom, a, c);
+    assert!(dom.creation_order(new) > dom.creation_order(old));
+    let root = |dom: &Dom| assembly::Assembly::of(dom, c).unwrap().root();
+    assert_eq!(root(&dom), a, "newest joint");
+    set(&mut dom, b, "Size", super::v3(2.0, 2.0, 2.5));
+    assert_eq!(root(&dom), b, "larger");
+    set(&mut dom, b, "Size", super::v3(2.0, 2.0, 2.0));
+    set(&mut dom, b, "RootPriority", Value::Int32(1));
+    assert_eq!(root(&dom), b, "higher RootPriority");
+    set(&mut dom, b, "RootPriority", Value::Int32(0));
+    set(&mut dom, a, "Massless", Value::Bool(true));
+    assert_eq!(root(&dom), a, "Massless doesn't count");
+}
+
 #[test]
 fn anchoring_a_part_splits_its_simulated_assembly() {
     let mut dom = Dom::new();

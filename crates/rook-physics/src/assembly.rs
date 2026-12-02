@@ -66,7 +66,7 @@ impl Assembly {
             (part, anchored_members(dom, part, clusters))
         } else {
             let cluster = clusters.get(dom, part);
-            match cluster.anchor() {
+            match cluster.anchor(dom) {
                 Some(anchor) => (anchor, anchored_members(dom, anchor, clusters)),
                 None => (root_of(dom, &cluster.parts), cluster.parts.clone()),
             }
@@ -266,12 +266,16 @@ pub(crate) fn is_massless(dom: &Dom, part: InstanceId) -> bool {
 /// The root of an unanchored cluster (creator-docs "Assemblies"; order
 /// measured in Studio, docs/behavior/physics/joints.md#the-root-part):
 /// non-Massless parts, then the highest RootPriority, then the largest
-/// [`root_size`]. Equal parts go to the newer one in Studio; Rook takes
-/// the highest id, which is usually the newer part (Approximation).
+/// [`root_size`], then the part made last (clones count as made when
+/// cloned), whatever order they were parented in.
 fn root_of(dom: &Dom, parts: &[InstanceId]) -> InstanceId {
     let key = |p: InstanceId| {
-        let priority = dom.number_property(p, "RootPriority").unwrap_or(0.0) as i32;
-        (!is_massless(dom, p), priority, root_size(dom, p), p)
+        (
+            !is_massless(dom, p),
+            root_priority(dom, p),
+            root_size(dom, p),
+            dom.creation_order(p),
+        )
     };
     parts
         .iter()
@@ -282,6 +286,10 @@ fn root_of(dom: &Dom, parts: &[InstanceId]) -> InstanceId {
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
         .expect("an assembly has a part")
+}
+
+fn root_priority(dom: &Dom, part: InstanceId) -> i32 {
+    dom.number_property(part, "RootPriority").unwrap_or(0.0) as i32
 }
 
 /// How large `part` counts as when choosing a root (measured): the area of

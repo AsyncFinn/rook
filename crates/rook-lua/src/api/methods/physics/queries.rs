@@ -376,10 +376,10 @@ fn parts_in_part(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .ok_or_else(|| ScriptError("Part parameter must be BasePart".into()))?;
     let params = overlap_params(a, 1)?;
     let filter = params.filter();
-    let (model, max) = (model(lua, this), params.max());
+    let (model, max, tolerance) = (model(lua, this), params.max(), params.tolerance);
     let parts = with_world(lua, |w| match model {
-        Some(m) => (w.physics).model_parts_in_part(&mut w.dom, m, part, &filter, max),
-        None => w.physics.parts_in_part(&mut w.dom, part, &filter, max),
+        Some(m) => (w.physics).model_parts_in_part(&mut w.dom, m, part, &filter, max, tolerance),
+        None => (w.physics).parts_in_part(&mut w.dom, part, &filter, max, tolerance),
     });
     ret_parts(lua, &parts)
 }

@@ -291,7 +291,7 @@ impl DataModel {
             let humanoids = w.physics.humanoid_reports(&w.dom);
             (
                 fallen,
-                w.physics.take_touches(),
+                w.physics.take_touches(&w.dom),
                 w.physics.take_reached(),
                 humanoids,
             )

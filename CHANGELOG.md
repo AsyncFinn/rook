@@ -6,6 +6,10 @@ Every release, newest first. How versions are numbered is in
 ## [Unreleased]
 
 - Textures on parts, decals and meshes draw as sharp as in Roblox: Rook fetches them as Roblox's client does, small first and sharper as they grow on screen, and keeps them compressed on the GPU. Rook downloaded every image as uploaded and blurred large ones to a quarter of their size. See [textures](docs/behavior/content/asset-fetching.md#textures).
+- `Touched` and `TouchEnded` fire first on the part made first, as in Roblox. Rook could fire first on the newer part once anything had been destroyed.
+- Loose parts welded to several anchored parts join the larger anchored part, or of equal ones the one joined last, and of equal loose parts the one made last is the root, as in Roblox. Rook ignored size between anchored parts and could pick an older joint or part once anything had been destroyed. See [the root part](docs/behavior/physics/joints.md#the-root-part).
+- Workspace's `TouchEventsUseCollisionGroups`, the older collision group list some places save instead of today's, and a WeldConstraint saved disabled all load as in Roblox. Rook ignored the first, gave such places only the `Default` group, and loaded every WeldConstraint enabled.
+- `GetPartsInPart` and `GetTouchingParts` count parts that only just overlap, and `OverlapParams.Tolerance` counts a gap smaller than it, as in Roblox. Rook needed a deeper overlap and ignored Tolerance. See [overlaps](docs/behavior/physics/queries.md#overlaps).
 
 ## [0.6.0] - 2026-11-26
 

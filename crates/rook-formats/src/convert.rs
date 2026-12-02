@@ -205,6 +205,7 @@ impl<T: Tree> Placing<T> {
         let map = &self.map;
         let map_ref = |r| map.get(&r).map(|id: &InstanceId| id.to_ref());
         text_size_from_font_size(dom, id, &props);
+        weld_constraint_enabled_from_state(dom, id, &props);
         for (name, variant) in props {
             let name = name.as_str();
             match (name, variant) {
@@ -285,6 +286,27 @@ impl SavedVelocities {
                 dom.load_property(id, used, Value::Vector3(v));
             }
         }
+    }
+}
+
+/// A WeldConstraint saves `Enabled` only through its `State`: Studio
+/// saves 3 for an enabled one and 0 for a disabled one, and loads a saved
+/// 0 disabled (observed).
+fn weld_constraint_enabled_from_state(
+    dom: &mut Dom,
+    id: InstanceId,
+    properties: &UstrMap<Variant>,
+) {
+    let Some(Variant::Int32(0)) = properties.get(&"State".into()) else {
+        return;
+    };
+    let db = dom.database();
+    let class = dom.get(id).expect("exists").class;
+    if db.class(class).name != "WeldConstraint" {
+        return;
+    }
+    if let Some(p) = db.find_canonical_property(class, "Enabled") {
+        dom.load_property(id, p.id, Value::Bool(false));
     }
 }
 
@@ -552,5 +574,28 @@ mod tests {
         };
         assert_eq!(size("Old"), Some(24.0));
         assert_eq!(size("Both"), Some(14.0));
+    }
+
+    #[test]
+    fn saved_weld_constraint_state_sets_enabled() {
+        let weld = |name, state: i32| {
+            InstanceBuilder::new("WeldConstraint")
+                .with_name(name)
+                .with_property("State", state)
+        };
+        let weak = WeakDom::new(
+            InstanceBuilder::new("DataModel")
+                .with_child(weld("Off", 0))
+                .with_child(weld("On", 3)),
+        );
+        let mut dom = Dom::new();
+        let root = dom.root();
+        into_dom(weak, &mut dom, root);
+        let enabled = |name| {
+            let id = dom.find_first_child(root, name, false).unwrap();
+            dom.bool_property(id, "Enabled")
+        };
+        assert_eq!(enabled("Off"), Some(false));
+        assert_eq!(enabled("On"), Some(true));
     }
 }

@@ -40,7 +40,15 @@ Measured in Studio 0.747 on 2026-11-12 with welded pairs of loose parts;
 `rook_physics::assembly::root_of`.
 
 An anchored part is the root. Otherwise a non-Massless part wins, then the
-higher `RootPriority`, then the larger, and of equal parts the newer.
+higher `RootPriority`, then the larger, and of equal parts the one made
+last: parenting order doesn't count, and a clone counts as made when it
+was cloned (measured in Studio 0.749 on 2026-12-02).
+
+Loose parts welded to several anchored parts join one of them: the higher
+`RootPriority`, then the larger by the same rule, then the one joined by
+the joint made last, whatever order the joints were parented in.
+`Massless` makes no difference there (measured in Studio 0.749 on
+2026-12-02).
 
 - *Larger* means the larger biggest face (the product of the two longest
   sides), not the volume: 1 × 1 × 6 beats a 2-stud cube, 1 × 1 × 3 doesn't,
@@ -78,6 +86,11 @@ Observed in Studio 0.741, where `MakeJoints` still works;
 - When both parts of a pair call (a model's MakeJoints), the earlier
   tries first and the later tries again if that made no joint, so a
   slope joins if either side would (Part0 is then the later caller).
+
+Places saved before `Workspace.ExplicitAutoJoints` existed have their
+parts joined this way when they load. Parts a script parents into
+Workspace or moves onto a weld surface later aren't joined (measured in
+Studio 0.749 on 2026-12-02, with a place saving it off).
 
 Every other part is treated as its box (a wedge's side triangles as
 rectangles). Balls, cylinders and corner wedges are boxes too: in

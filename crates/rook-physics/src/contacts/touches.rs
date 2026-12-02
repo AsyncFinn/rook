@@ -4,9 +4,9 @@
 //! the other as the argument; bouncing fires Touched and TouchEnded again;
 //! non-colliding parts touch too; nothing fires if either part has CanTouch
 //! off; anchored parts don't touch each other; destroying a part fires
-//! nothing. Rook follows Rapier's contacts, which start slightly before
-//! parts meet and end slightly after, where Roblox ends a touch as soon as
-//! parts stop overlapping (Approximation).
+//! nothing; the part made first fires first. Rook follows Rapier's
+//! contacts, which start slightly before parts meet and end slightly after,
+//! where Roblox's touches follow overlap (Approximation).
 
 use super::*;
 

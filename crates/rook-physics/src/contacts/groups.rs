@@ -61,14 +61,46 @@ impl Default for CollisionGroups {
 }
 
 impl CollisionGroups {
-    /// The groups saved on Workspace. Places that only have the older
-    /// `CollisionGroups` string get the default table (Approximation; the
-    /// archive's samples of it list only `Default`).
+    /// The groups saved on Workspace: `CollisionGroupData`, or in places
+    /// saved before it, the older `CollisionGroups` string, which Studio
+    /// still reads.
     pub fn read(dom: &Dom) -> Self {
-        dom.find_service("Workspace")
-            .and_then(|ws| dom.binary_property(ws, "CollisionGroupData"))
+        let Some(ws) = dom.find_service("Workspace") else {
+            return Self::default();
+        };
+        dom.binary_property(ws, "CollisionGroupData")
             .and_then(|b| Self::decode(&b))
+            .or_else(|| Self::decode_legacy(&dom.str_property(ws, "CollisionGroups")?))
             .unwrap_or_default()
+    }
+
+    /// The older string: groups joined by `\`, each `name^id^mask` with
+    /// the mask in decimal (measured: Studio loads `Default^0^-1\A^1^-3`
+    /// as `Default/-1 A/-3`). `None` when it holds no group.
+    pub fn decode_legacy(text: &str) -> Option<Self> {
+        let mut groups: Vec<Group> = text
+            .split('\\')
+            .filter_map(|entry| {
+                let mut fields = entry.rsplitn(3, '^');
+                let mask = fields.next()?.trim().parse().ok()?;
+                let id: u8 = fields.next()?.trim().parse().ok()?;
+                let name = fields.next()?;
+                (usize::from(id) < MAX_GROUPS && !name.is_empty()).then(|| Group {
+                    id,
+                    mask,
+                    name: name.to_owned(),
+                })
+            })
+            .collect();
+        if groups.is_empty() {
+            return None;
+        }
+        groups.sort_by_key(|g| g.id);
+        groups.dedup_by_key(|g| g.id);
+        if groups[0].id != 0 {
+            groups.insert(0, Self::default().0.remove(0));
+        }
+        Some(Self(groups))
     }
 
     pub fn write(&self, dom: &mut Dom) -> Result<(), DomError> {

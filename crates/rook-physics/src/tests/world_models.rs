@@ -126,7 +126,7 @@ fn a_world_models_casts_and_overlaps_stay_in_it() {
     let found = physics.model_parts_in_bounds(&mut dom, wm, region, &overlap, 0);
     assert_eq!(found, [own]);
     let probe = cube(&mut dom, storage, at, true);
-    let found = physics.model_parts_in_part(&mut dom, wm, probe, &overlap, 0);
+    let found = physics.model_parts_in_part(&mut dom, wm, probe, &overlap, 0, 0.0);
     assert_eq!(found, [own]);
 }
 

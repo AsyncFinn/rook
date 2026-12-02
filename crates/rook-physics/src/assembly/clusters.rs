@@ -36,12 +36,25 @@ impl Cluster {
         Self { parts, anchors }
     }
 
-    /// The anchored part whose assembly the cluster joins: the newest
-    /// joint's, taking the highest id as the newest (Approximation).
-    pub(super) fn anchor(&self) -> Option<InstanceId> {
+    /// The anchored part whose assembly the cluster joins (measured): the
+    /// higher `RootPriority`, then the larger [`root_size`], then the one
+    /// joined by the newer joint, whatever order things were parented in.
+    /// `Massless` doesn't count, as anchored parts have no mass to lose.
+    pub(super) fn anchor(&self, dom: &Dom) -> Option<InstanceId> {
+        let key = |&(a, j): &(InstanceId, Joint)| {
+            (
+                root_priority(dom, a),
+                root_size(dom, a),
+                dom.creation_order(j.id),
+            )
+        };
         self.anchors
             .iter()
-            .max_by_key(|(_, j)| j.id)
+            .max_by(|x, y| {
+                key(x)
+                    .partial_cmp(&key(y))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .map(|(a, _)| *a)
     }
 }
@@ -102,7 +115,7 @@ pub(super) fn anchored_members(
             continue;
         }
         let cluster = clusters.get(dom, other);
-        if cluster.anchor() == Some(anchored) {
+        if cluster.anchor(dom) == Some(anchored) {
             joined.extend(cluster.parts.iter().copied());
             parts.extend(cluster.parts.iter().copied());
         }

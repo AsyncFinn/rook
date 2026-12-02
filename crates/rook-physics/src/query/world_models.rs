@@ -296,6 +296,7 @@ impl Physics {
         part: InstanceId,
         filter: &Filter,
         max: usize,
+        tolerance: f32,
     ) -> Vec<InstanceId> {
         profiling::scope!("Physics::model_parts_in_part");
         self.gather(dom, model);
@@ -303,7 +304,7 @@ impl Physics {
             return Vec::new();
         };
         let dom = &*dom;
-        let aabb = shape.compute_aabb(&pose);
+        let aabb = shape.compute_aabb(&pose).loosened(tolerance);
         let Some(m) = self.in_model(dom, model, filter) else {
             return Vec::new();
         };
@@ -312,10 +313,10 @@ impl Physics {
                 p.part != part
                     && p.aabb.intersects(&aabb)
                     && m.accepting.accepts(p.part)
-                    && parry::contact(&pose, &*shape, &p.pose, &*p.shape, 0.0)
+                    && parry::contact(&pose, &*shape, &p.pose, &*p.shape, tolerance)
                         .ok()
                         .flatten()
-                        .is_some_and(|c| c.dist < -OVERLAP)
+                        .is_some_and(|c| c.dist < tolerance - OVERLAP)
             })
             .map(|p| p.part);
         sorted(found, max)
