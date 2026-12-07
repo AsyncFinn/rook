@@ -1,8 +1,7 @@
 # Cuts the weekly release on a fixed day, as Roblox ships on a weekly
 # train: when [Unreleased] holds anything, it bumps the minor version,
-# turns [Unreleased] into that version's section, tags it, and builds the
-# draft release to publish by hand. Hotfixes stay by hand
-# (CONTRIBUTING.md#versioning).
+# turns [Unreleased] into that version's section, tags it, and builds and
+# publishes the release. Hotfixes stay by hand (CONTRIBUTING.md#versioning).
 name: Weekly release
 
 on:
@@ -75,3 +74,4 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.cut.outputs.tag }}
+      publish: true

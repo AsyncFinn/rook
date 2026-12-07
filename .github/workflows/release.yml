@@ -1,7 +1,9 @@
 # Builds a release from its tag on GitHub's machines, so no developer's
 # machine paths end up in the programs, and leaves it as a draft release
-# with the packaged folder and its changelog notes, to publish by hand.
-# Runs on a pushed tag, or called by the weekly release with the tag it cut.
+# with the packaged folder and its changelog notes. A pushed tag (a hotfix)
+# stays a draft to publish by hand; the weekly release calls this with the
+# tag it cut and has it published at once, so a week's work never waits on
+# someone remembering to click publish.
 name: Release
 
 on:
@@ -12,6 +14,10 @@ on:
       tag:
         required: true
         type: string
+      publish:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -44,11 +50,12 @@ jobs:
 
       # The notes are the tag's changelog section, without its heading; the
       # title is the tag, then the heading's title when it has one.
-      - name: Draft the release
+      - name: Create the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
+          PUBLISH: ${{ inputs.publish && 'true' || 'false' }}
         run: |
           version=${TAG#v}
           heading=$(grep -m 1 "^## \[$version\]" CHANGELOG.md)
@@ -57,4 +64,6 @@ jobs:
           title=$TAG
           case $rest in *" - "*) title="$TAG: ${rest#* - }" ;; esac
           awk -v h="$heading" '$0 == h { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md > notes.md
-          gh release create "$TAG" "$ZIP" --draft --verify-tag --title "$title" --notes-file notes.md
+          draft=--draft
+          [ "$PUBLISH" = true ] && draft=
+          gh release create "$TAG" "$ZIP" $draft --verify-tag --title "$title" --notes-file notes.md
