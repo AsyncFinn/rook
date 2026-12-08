@@ -57,7 +57,10 @@ measured twice.
      off, the light voxels' blocker fit (a 4-stud slab 20 studs up
      darkens about 133 levels in Rook against 50 in Studio) and parts'
      real shapes in the voxels. Also the sky light blocked by parts'
-     shapes instead of their boxes, the indoor reflection cube and the
+     shapes instead of their boxes (water ringed by trees reflects
+     almost none of the sky in Rook, dark teal with darker ripples, where
+     Studio's stays light turquoise; with the sky's reach left out Rook's
+     matches), the indoor reflection cube and the
      reflections' fade with distance, and terrain lit as Studio lights
      it (the stubs rows naming this step).
    - *Studio questions*: how shadow reach, cascades, edge sharpness and
@@ -77,7 +80,9 @@ measured twice.
      water's screen-space reflections from Level16
      ([water](../behavior/terrain/water.md#reflections-at-high-quality));
      Glass's full shader at Level21, with refraction and a sharp round
-     glint ([materials](../behavior/rendering/materials.md)). Plus
+     glint ([materials](../behavior/rendering/materials.md)); textures
+     coarser at Level16 than at Level21 (seen side by side; Rook draws
+     every level's at full resolution). Plus
      whatever steps 1 to 3 find switching. Out: view distance and how far
      small parts are culled at lower quality
      ([file meshes](../behavior/meshes/file-meshes.md); M21 step 2).
