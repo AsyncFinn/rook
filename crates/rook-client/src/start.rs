@@ -4,7 +4,7 @@ use glam::Vec3;
 use rook_content::Resolver;
 use rook_engine::{ScreenPoint, console};
 use rook_lua::MessageType;
-use rook_render::Camera;
+use rook_render::{Camera, GraphicsQuality};
 use rook_scene::SceneCache;
 
 use crate::game::Game;
@@ -23,6 +23,8 @@ pub struct Start {
     pub seconds: f64,
     /// Points the player clicks after `seconds`, in window pixels.
     pub clicks: Vec<ScreenPoint>,
+    /// The graphics quality the post effects draw at.
+    pub quality: GraphicsQuality,
 }
 
 impl Default for Start {
@@ -35,6 +37,7 @@ impl Default for Start {
             fov: None,
             seconds: 0.0,
             clicks: Vec::new(),
+            quality: GraphicsQuality::Automatic,
         }
     }
 }

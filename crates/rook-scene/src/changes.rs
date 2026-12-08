@@ -31,6 +31,11 @@ impl SceneCache {
         if changes.lighting {
             self.scene.lighting = self.lighting(dom);
         }
+        // The SunRays' color follows Lighting's clock.
+        let post = changes.post_effects || changes.lighting;
+        if post {
+            self.scene.post = lighting::post_effects(dom, dom.find_service("Lighting"));
+        }
         self.lights.apply(dom, changes, &mut self.scene.lights);
         self.with_effects(|effects, drawn, images| effects.changed(dom, changes, drawn, images));
         let mut moved = Vec::new();
@@ -101,7 +106,7 @@ impl SceneCache {
         }
         let lighting = changes.lighting || changes.terrain;
         let highlights = std::mem::take(&mut self.highlights_changed);
-        if changed.is_empty() && moved.is_empty() && !lighting && !highlights {
+        if changed.is_empty() && moved.is_empty() && !lighting && !highlights && !post {
             SceneChange::None
         } else {
             SceneChange::Parts {
@@ -109,6 +114,7 @@ impl SceneCache {
                 moved,
                 lighting,
                 highlights,
+                post,
             }
         }
     }

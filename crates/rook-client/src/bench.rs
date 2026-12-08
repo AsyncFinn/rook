@@ -124,6 +124,7 @@ pub fn bench(
     let scene_built = Instant::now();
     let mut renderer = Renderer::headless()?;
     install.apply(&mut renderer);
+    renderer.set_quality(start.quality);
     cache.show_all(&mut renderer);
     let timing_gpu = renderer.time_gpu();
     let mut thread = RenderThread::new(Offscreen {

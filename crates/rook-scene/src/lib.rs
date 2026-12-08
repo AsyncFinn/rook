@@ -84,6 +84,8 @@ pub(crate) enum SceneChange {
         lighting: bool,
         /// A Highlight's look changed ([`Scene::highlights`]).
         highlights: bool,
+        /// The post effects changed ([`Scene::post`]).
+        post: bool,
     },
     Full,
 }
@@ -247,6 +249,7 @@ impl SceneCache {
         let index = &self.index;
         self.shown.retain(|id, _| index.contains_key(id));
         self.scene.lighting = self.lighting(dom);
+        self.scene.post = lighting::post_effects(dom, dom.find_service("Lighting"));
         self.lights.build(dom, &mut self.scene.lights);
         self.with_effects(|effects, drawn, images| effects.build(dom, drawn, images));
     }

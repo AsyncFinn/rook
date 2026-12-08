@@ -157,12 +157,14 @@ fn with_arrivals(change: SceneChange, loaded: Vec<usize>, lighting: bool) -> Sce
             moved: Vec::new(),
             lighting,
             highlights: false,
+            post: false,
         },
         SceneChange::Parts {
             mut changed,
             moved,
             lighting: changed_lighting,
             highlights,
+            post,
         } => {
             changed.extend(loaded);
             SceneChange::Parts {
@@ -170,6 +172,7 @@ fn with_arrivals(change: SceneChange, loaded: Vec<usize>, lighting: bool) -> Sce
                 moved,
                 lighting: changed_lighting || lighting,
                 highlights,
+                post,
             }
         }
         SceneChange::Full => SceneChange::Full,
@@ -227,12 +230,16 @@ impl ToRender {
                 moved,
                 lighting,
                 highlights,
+                post,
             } => {
                 if *lighting {
                     renderer.update_lighting(scene);
                 }
                 if *highlights {
                     renderer.update_highlights(scene);
+                }
+                if *post {
+                    renderer.update_post(scene);
                 }
                 if !changed.is_empty() {
                     renderer.update_parts(scene, changed);
@@ -275,6 +282,7 @@ mod tests {
             moved: vec![7],
             lighting: false,
             highlights: false,
+            post: false,
         }
     }
 
@@ -290,6 +298,7 @@ mod tests {
                 moved: vec![7],
                 lighting: true,
                 highlights: false,
+                post: false,
             }
         );
     }
@@ -307,6 +316,7 @@ mod tests {
                 moved: Vec::new(),
                 lighting: true,
                 highlights: false,
+                post: false,
             }
         );
     }

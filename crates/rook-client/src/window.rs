@@ -124,6 +124,8 @@ pub(crate) struct App {
     pub(crate) ime: bool,
     /// What the renderer takes from the user's install.
     pub(crate) install: Installed,
+    /// The graphics quality the post effects draw at (`--quality`).
+    pub(crate) quality: rook_render::GraphicsQuality,
     /// The `FramerateCap` the settings give (`--uncapped`,
     /// `--framerate-cap`), over the player's.
     pub(crate) framerate_cap: Option<i32>,
@@ -196,6 +198,7 @@ impl App {
     pub(crate) fn attach(&mut self, mut gfx: Gfx) {
         let surface = gfx.frames.get();
         self.install.apply(surface.renderer_mut());
+        surface.renderer_mut().set_quality(self.quality);
         self.scene.show_all(surface.renderer_mut());
         let (width, height) = surface.size();
         self.game.set_viewport(width, height);

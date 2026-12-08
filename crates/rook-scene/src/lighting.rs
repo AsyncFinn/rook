@@ -1,8 +1,10 @@
 mod local;
+mod post;
 mod sky;
 mod sun;
 
 pub(super) use local::LightCache;
+pub(crate) use post::post_effects;
 
 use super::*;
 use sky::sky_tint;

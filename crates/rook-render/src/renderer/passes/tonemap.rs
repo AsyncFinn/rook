@@ -2,13 +2,17 @@
 //! frame in Studio's encoding (`shaders/tone.wgsl`), blending there as
 //! Studio blends, and the tone pass puts it through the place's tone curve
 //! onto the target (docs/behavior/lighting/tone-mapping.md), Highlights and the
-//! GUI layer over it.
+//! GUI layer over it. Bloom and the SunRays join the frame's light here,
+//! before the curve, or Blur's picture of all three stands in for it; and
+//! ColorCorrection follows the curve (docs/behavior/lighting/post-processing.md).
 
 use wesl_core::include_wesl;
 
 use super::gui::GUI_FORMAT;
+use super::post::{ToneInputs, ToneViews};
 use super::*;
 use crate::renderer::passes::highlights::{HIGHLIGHT_LIMIT, Looks, MASK_FORMAT};
+use crate::scene::ColorCorrection;
 
 /// What the tone pass reads besides the frame and the mask.
 #[repr(C)]
@@ -17,6 +21,13 @@ struct ToneUniform {
     /// x: the curve (0 Default, 1 Retro); y: 1 when the mask holds
     /// Highlights this frame; z: 1 when the GUI layer holds GUI.
     curve: [f32; 4],
+    /// x: Bloom's intensity (0 for none); y: 1 with SunRays; z: 1 when
+    /// Blur's picture stands in for the frame; w: 1 with ColorCorrection.
+    post: [f32; 4],
+    /// ColorCorrection's Brightness, Contrast and Saturation.
+    correction: [f32; 4],
+    /// Its TintColor (sRGB).
+    tint: [f32; 4],
     looks: Looks,
 }
 
@@ -29,7 +40,9 @@ struct Frame {
     view: wgpu::TextureView,
     mask: wgpu::TextureView,
     gui: wgpu::TextureView,
-    group: wgpu::BindGroup,
+    /// The bind group reading them and the post passes' views, with the
+    /// number of those views ([`Post::views_changed`]).
+    group: Option<(wgpu::BindGroup, u64)>,
     size: (u32, u32),
 }
 
@@ -38,6 +51,7 @@ pub(crate) struct Tonemap {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
+    sampler: wgpu::Sampler,
     /// The frame's and the Highlight mask's views, their size, and the
     /// bind group reading them.
     frame: Option<Frame>,
@@ -45,6 +59,18 @@ pub(crate) struct Tonemap {
 
 impl Tonemap {
     pub(crate) fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat) -> Self {
+        // Bloom, the SunRays and Blur's picture, smaller than the frame and
+        // read between their texels.
+        let post_view = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("rook tone"),
             entries: &[
@@ -86,6 +112,15 @@ impl Tonemap {
                         view_dimension: wgpu::TextureViewDimension::D2,
                         multisampled: false,
                     },
+                    count: None,
+                },
+                post_view(4),
+                post_view(5),
+                post_view(6),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 7,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
             ],
@@ -130,10 +165,17 @@ impl Tonemap {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("rook tone"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
         Self {
             pipeline,
             layout,
             uniform,
+            sampler,
             frame: None,
         }
     }
@@ -173,63 +215,92 @@ impl Tonemap {
         let view = texture("rook frame", FRAME_FORMAT);
         let mask = texture("rook highlight mask", MASK_FORMAT);
         let gui = texture("rook gui layer", GUI_FORMAT);
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("rook tone"),
-            layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: self.uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&mask),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&gui),
-                },
-            ],
-        });
         self.frame = Some(Frame {
             view: view.clone(),
             mask: mask.clone(),
             gui: gui.clone(),
-            group,
+            group: None,
             size: (width, height),
         });
         (view, mask, gui)
     }
 
-    /// The frame through `tonemapper`'s curve onto `target`, with the
-    /// Highlights' `looks` over it when the mask holds any, and the GUI
+    /// Bind the frame's views with the post passes' `views` (numbered
+    /// `generation`), unless they're bound already.
+    pub(crate) fn bind(
+        &mut self,
+        device: &wgpu::Device,
+        views: impl FnOnce() -> ToneViews,
+        generation: u64,
+    ) {
+        let Some(frame) = &mut self.frame else {
+            return;
+        };
+        if frame.group.as_ref().is_some_and(|(_, g)| *g == generation) {
+            return;
+        }
+        let post = views();
+        let view = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("rook tone"),
+            layout: &self.layout,
+            entries: &[
+                view(0, &frame.view),
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: self.uniform.as_entire_binding(),
+                },
+                view(2, &frame.mask),
+                view(3, &frame.gui),
+                view(4, &post.bloom),
+                view(5, &post.rays),
+                view(6, &post.blur),
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        frame.group = Some((group, generation));
+    }
+
+    /// The frame (with what the post passes give in `post`) through
+    /// `tonemapper`'s curve onto `target`, then `color`'s correction, with
+    /// the Highlights' `looks` over it when the mask holds any, and the GUI
     /// layer over that when it holds GUI.
     pub(crate) fn record(
         &self,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
-        tonemapper: Tonemapper,
+        (tonemapper, post, color): (Tonemapper, ToneInputs, ColorCorrection),
         (looks, gui): (Option<&Looks>, bool),
     ) {
-        let Some(Frame { group, .. }) = &self.frame else {
+        let Some(Frame {
+            group: Some((group, _)),
+            ..
+        }) = &self.frame
+        else {
             return;
         };
+        let flag = |b: bool| f32::from(u8::from(b));
         let curve = match tonemapper {
             Tonemapper::Default => 0.0f32,
             Tonemapper::Retro => 1.0,
         };
         let uniform = ToneUniform {
-            curve: [
-                curve,
-                f32::from(u8::from(looks.is_some())),
-                f32::from(u8::from(gui)),
-                0.0,
+            curve: [curve, flag(looks.is_some()), flag(gui), 0.0],
+            post: [
+                post.bloom,
+                flag(post.rays),
+                flag(post.blur),
+                flag(!color.is_identity()),
             ],
+            correction: [color.brightness, color.contrast, color.saturation, 0.0],
+            tint: [color.tint[0], color.tint[1], color.tint[2], 0.0],
             looks: looks.copied().unwrap_or([[0.0; 4]; 2 * HIGHLIGHT_LIMIT]),
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));

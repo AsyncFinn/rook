@@ -56,6 +56,10 @@ struct Args {
     /// Vertical field of view in degrees (default: the saved camera's).
     #[arg(long)]
     fov: Option<f32>,
+    /// The graphics quality the post effects draw at: `automatic` or a
+    /// level from 1 to 21, as Studio's.
+    #[arg(long, default_value = "automatic")]
+    quality: rook_client::GraphicsQuality,
     /// Mix the place's sounds to this WAV file for `--seconds` (10 by
     /// default) instead of opening a window; prints how loud it got.
     #[arg(long)]
@@ -151,6 +155,7 @@ impl Args {
             fov: self.fov,
             seconds: self.seconds,
             clicks: self.click.clone(),
+            quality: self.quality,
         }
     }
 

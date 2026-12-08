@@ -14,6 +14,7 @@ use rook_types::{
 
 mod emitters;
 mod lighting;
+mod post;
 mod ribbons;
 mod terrain;
 pub use emitters::{
@@ -21,6 +22,7 @@ pub use emitters::{
     Sequence, Spawn,
 };
 pub use lighting::{LightShape, Lighting, LocalLight, SKYBOX_FACES, Tonemapper};
+pub use post::{Bloom, ColorCorrection, DepthOfField, GraphicsQuality, PostEffects, SunRays};
 pub use ribbons::{Anchor, Beam, FloorWire, RibbonLook, TextureMode, Trail};
 pub use terrain::{TerrainLook, TerrainVoxels};
 
@@ -446,6 +448,8 @@ pub struct Scene {
     /// The FloorWires' moving images (their wires are `parts`).
     pub floor_wires: Vec<Option<FloorWire>>,
     pub lighting: Lighting,
+    /// The post effects under Lighting and the Camera.
+    pub post: PostEffects,
     pub terrain: TerrainLook,
     /// The Highlights' looks, by the key parts name them by: changing one
     /// changes no part.
@@ -477,6 +481,10 @@ impl EffectSlots {
             && self.floor_wires.is_empty()
     }
 }
+
+/// The camera's near plane, in studs: depth is this over the distance
+/// along the view (reverse Z, no far plane).
+pub(crate) const NEAR_PLANE: f32 = 0.1;
 
 /// How far ahead of Studio's edit camera its Focus sits, in studs.
 const EDIT_FOCUS: f32 = 20.0;
@@ -531,7 +539,7 @@ impl Camera {
         glam::camera::rh::proj::directx::perspective_infinite_reverse(
             fov_y.to_radians(),
             aspect,
-            0.1,
+            NEAR_PLANE,
         )
     }
 

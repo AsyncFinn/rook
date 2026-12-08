@@ -30,6 +30,7 @@ pub fn screenshot(
     let mut renderer = Renderer::headless()?;
     crate::note_gpu(&renderer);
     install.apply(&mut renderer);
+    renderer.set_quality(start.quality);
     scene.show_all(&mut renderer);
     scene.show_gui(game.view(), &mut renderer, None);
     if !start.clicks.is_empty() {

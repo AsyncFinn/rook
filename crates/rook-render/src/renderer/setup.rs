@@ -133,6 +133,7 @@ impl Renderer {
             info.name, info.backend, info.driver, info.driver_info
         );
         let tonemap = Tonemap::new(&device, color_format);
+        let post = crate::renderer::passes::post::Post::new(&device);
         let scatter = crate::batch::scatter::Scatter::new(&device);
         let gui = GuiPass::new(
             &device,
@@ -189,6 +190,7 @@ impl Renderer {
             time: 0.0,
             water_phase: 0.0,
             depth: None,
+            post,
             tonemap,
             gui,
             draw_counts: DrawCounts::default(),

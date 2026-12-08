@@ -130,6 +130,7 @@ impl Launch {
             undrawable: false,
             view_size: (1, 1),
             install: self.install.take().expect("started once"),
+            quality: self.options.start.quality,
             framerate_cap: options.framerate_cap,
             readout: Readout::new(options.frame_times),
             // Only the window plays sound: headless runs, `--bench`,

@@ -27,6 +27,16 @@ impl DataModel {
         let lights_scene =
             |id: InstanceId| lighting.is_some_and(|l| id == l || dom.parent(id) == Some(l));
         let ids = RenderIds::get();
+        // Post effects show from Lighting and from the current Camera
+        // (ColorGrading's tone curve is Lighting's own look).
+        let camera =
+            (dom.find_service("Workspace")).and_then(|w| dom.ref_property(w, "CurrentCamera"));
+        let shows_effects = |parent: Option<InstanceId>| {
+            parent.is_some() && (parent == lighting || parent == camera)
+        };
+        let post_effect = |id: InstanceId| {
+            dom.is_a_class(id, ids.post_effect) && dom.class_name(id) != "ColorGradingEffect"
+        };
         let any_of =
             |id: InstanceId, classes: &[ClassId]| classes.iter().any(|&c| dom.is_a_class(id, c));
         let changes = &mut self.render_changes;
@@ -91,6 +101,10 @@ impl DataModel {
                     // part's CFrame each frame. Terrain is a BasePart too.
                     if ids.velocities.contains(property) {
                         // Nothing draws them.
+                    } else if post_effect(*id) {
+                        changes.post_effects |= shows_effects(dom.parent(*id));
+                    } else if *property == ids.current_camera {
+                        changes.post_effects = true;
                     } else if dom.is_a_class(*id, ids.viewport_frame) {
                         if ids.viewport_look.contains(property) {
                             changes.viewports.insert(*id);
@@ -163,6 +177,10 @@ impl DataModel {
                     // A Sky (or tone curve) arriving in or leaving Lighting.
                     changes.lighting |=
                         lighting.is_some_and(|l| *old_parent == Some(l) || *new_parent == Some(l));
+                    // A post effect arriving in or leaving Lighting or the
+                    // Camera (the effect itself; one deeper never shows).
+                    changes.post_effects |= post_effect(*id)
+                        && (shows_effects(*old_parent) || shows_effects(*new_parent));
                     let attachment = |i: InstanceId| dom.is_a_class(i, ids.attachment);
                     changes
                         .lights_placed

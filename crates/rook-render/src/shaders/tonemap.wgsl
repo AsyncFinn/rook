@@ -1,6 +1,7 @@
 // The last pass: the frame (Studio's encoding of light units, `tone.wgsl`)
-// through the place's tone curve, onto the screen, with Highlights and then
-// the GUI over it.
+// with Bloom and the SunRays added (or Blur's picture of all three) through
+// the place's tone curve, ColorCorrection after it, onto the screen, with
+// Highlights and then the GUI over it (docs/behavior/lighting/post-processing.md).
 
 import package::tone::{FRAME_LIGHT, linear_to_srgb, srgb_to_linear, studio_light3};
 
@@ -8,6 +9,12 @@ struct Tone {
     // x: the curve (0 Default, 1 Retro); y: 1 when the mask holds
     // Highlights; z: 1 when the GUI layer holds GUI.
     curve: vec4<f32>,
+    // x: Bloom's intensity (0 for none); y: 1 with SunRays; z: 1 when
+    // Blur's picture stands in for the frame; w: 1 with ColorCorrection.
+    post: vec4<f32>,
+    // ColorCorrection's Brightness, Contrast and Saturation, and TintColor.
+    correction: vec4<f32>,
+    tint: vec4<f32>,
     // Each Highlight's fill and outline (sRGB, and their opacity), by its
     // number - 1 (`renderer/passes/highlights.rs`).
     looks: array<vec4<f32>, 62>,
@@ -19,6 +26,13 @@ struct Tone {
 @group(0) @binding(2) var mask: texture_2d<u32>;
 // The GUI, premultiplied sRGB (`gui.wgsl`).
 @group(0) @binding(3) var gui_layer: texture_2d<f32>;
+// Bloom's glow and the SunRays in light units, and Blur's picture in the
+// frame's encoding (`renderer/passes/post.rs`), each smaller than the
+// frame.
+@group(0) @binding(4) var bloom: texture_2d<f32>;
+@group(0) @binding(5) var rays: texture_2d<f32>;
+@group(0) @binding(6) var blurred: texture_2d<f32>;
+@group(0) @binding(7) var between: sampler;
 
 @vertex
 fn vs_tonemap(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -29,8 +43,23 @@ fn vs_tonemap(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 @fragment
 fn fs_tonemap(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<i32>(at.xy);
-    let v = textureLoad(frame_texture, p, 0).rgb;
-    let units = v * v * FRAME_LIGHT;
+    let uv = at.xy / vec2<f32>(textureDimensions(frame_texture));
+    var units: vec3<f32>;
+    if tone.post.z == 1.0 {
+        let v = textureSampleLevel(blurred, between, uv, 0.0).rgb;
+        units = v * v * FRAME_LIGHT;
+    } else {
+        let v = textureLoad(frame_texture, p, 0).rgb;
+        units = v * v * FRAME_LIGHT;
+        // Added in light units before the curve, as Studio's composite
+        // adds them (`shaders_glsl3.pack`).
+        if tone.post.x > 0.0 {
+            units += tone.post.x * textureSampleLevel(bloom, between, uv, 0.0).rgb;
+        }
+        if tone.post.y == 1.0 {
+            units += textureSampleLevel(rays, between, uv, 0.0).rgb;
+        }
+    }
     var out: vec3<f32>;
     // Retro shows the light's square root as the pixel, with no curve
     // (measured: black Decals over white Neon draw 510 x Transparency).
@@ -38,6 +67,9 @@ fn fs_tonemap(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         out = srgb_to_linear(min(sqrt(units), vec3(1.0)));
     } else {
         out = studio_light3(units);
+    }
+    if tone.post.w == 1.0 {
+        out = corrected(out);
     }
     if tone.curve.y == 1.0 {
         out = highlighted(p, out);
@@ -48,6 +80,18 @@ fn fs_tonemap(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         out = srgb_to_linear(g.rgb + linear_to_srgb(out) * (1.0 - g.a));
     }
     return vec4(out, 1.0);
+}
+
+// ColorCorrection on the screen's sRGB pixel (measured in Studio 0.749):
+// Saturation mixes from a gray weighted (0.34, 0.55, 0.11), Contrast
+// scales about the middle, Brightness adds, then TintColor multiplies.
+fn corrected(linear: vec3<f32>) -> vec3<f32> {
+    var c = linear_to_srgb(linear);
+    let gray = dot(c, vec3(0.34, 0.55, 0.11));
+    c = gray + (c - gray) * (1.0 + tone.correction.z);
+    c = (c - 0.5) * (1.0 + tone.correction.y) + 0.5;
+    c = (c + tone.correction.x) * tone.tint.rgb;
+    return srgb_to_linear(clamp(c, vec3(0.0), vec3(1.0)));
 }
 
 fn mask_at(p: vec2<i32>) -> u32 {

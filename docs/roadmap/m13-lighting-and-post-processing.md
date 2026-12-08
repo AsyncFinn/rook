@@ -30,8 +30,9 @@ measured twice.
    - *Done when*: day, dusk and night captures of the Baseplate, with and
      without an Atmosphere and Clouds, match Studio at Automatic and at
      Level21 by the [Match Studio](README.md#match-studio) bar.
-2. **Post-processing** on M7's HDR target: Bloom, ColorCorrection,
-   SunRays, Blur, DepthOfField, and Neon's glow.
+2. ✅ **Post-processing** on M7's HDR target: Bloom, ColorCorrection,
+   SunRays, Blur, DepthOfField, and Neon's glow
+   ([post-processing](../behavior/lighting/post-processing.md)).
    - *Scope*: each effect's properties and `Enabled`; several of one kind
      at once (whether they stack or one wins); effects under the Camera
      as well as under Lighting; the order they apply in against tone

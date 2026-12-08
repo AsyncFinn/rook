@@ -115,7 +115,17 @@ pub struct Renderer {
     /// speed changes (observed: Studio's water stops where it is at speed
     /// 0 and goes on from there), wrapped at [`WATER_PHASE_PERIOD`].
     pub(crate) water_phase: f64,
-    depth: Option<(wgpu::Texture, wgpu::TextureView, u32, u32)>,
+    /// The depth target, its view, a depth-only view the post passes
+    /// read, and its size.
+    depth: Option<(
+        wgpu::Texture,
+        wgpu::TextureView,
+        wgpu::TextureView,
+        u32,
+        u32,
+    )>,
+    /// The post effects' passes between the main pass and the tone pass.
+    post: passes::post::Post,
     /// The frame the main pass draws into, and the pass taking it to the
     /// target.
     tonemap: Tonemap,

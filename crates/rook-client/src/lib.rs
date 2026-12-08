@@ -15,6 +15,7 @@ pub mod window;
 pub use bench::{Bench, bench};
 pub use game::{Game, Loading, Setup, place_name};
 pub use record::record;
+pub use rook_render::GraphicsQuality;
 pub use screenshot::screenshot;
 pub use start::{Start, prepare};
 

@@ -84,7 +84,8 @@ space gives Studio's 12 exactly; Rook's linear blend gives 40. With
 ColorGrading off, Studio's poster stays dark and saturated.
 
 Not measured yet: the other presets; color (not gray) decals; how
-Bloom, ColorCorrection and `ExposureCompensation` fit in; whether a part's
+`ExposureCompensation` fits in (Bloom and ColorCorrection:
+[post-processing](post-processing.md)); whether a part's
 own Transparency blends the same way; `Lighting.Technology` (scripts
 can't read it, and the test Baseplate's may differ from the place's
 Future).
@@ -178,5 +179,6 @@ near-black see-through covers by up to 5 levels with Roblox's defaults
 (FogStart 0, FogEnd 100000); the fog below tints less at a given
 distance.
 
-Not done: ColorGradingEffects under the Camera, the other presets, and
-Bloom and ColorCorrection (M13).
+Not done: ColorGradingEffects under the Camera and the other presets.
+Bloom, ColorCorrection and the other post effects are in
+[post-processing](post-processing.md).
