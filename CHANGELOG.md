@@ -5,6 +5,10 @@ Every release, newest first. How versions are numbered is in
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-10
+
+Checked against Roblox 0.744.0.
+
 - Bloom, ColorCorrection, SunRays, Blur and DepthOfField draw as in Roblox, and Neon glows at high graphics quality, with `--quality` choosing the level. Rook ignored post effects. See [post-processing](docs/behavior/lighting/post-processing.md).
 
 ## [0.7.0] - 2026-12-03
