@@ -30,6 +30,10 @@ type Done<T> = (T, Instant, Duration);
 /// thread as `JoinHandle::join` would give it.
 type Ended = std::thread::Result<()>;
 
+/// The render thread's ends of the channels, kept on the main thread when
+/// jobs run inline there.
+type Inline<T> = (Receiver<(T, Job<T>)>, Sender<Done<T>>);
+
 pub(crate) struct RenderThread<T: Send + 'static> {
     /// The renderer's side, while no frame is in flight.
     home: Option<T>,
@@ -54,6 +58,10 @@ pub(crate) struct RenderThread<T: Send + 'static> {
     waited: Duration,
     period: Option<Duration>,
     pacer: Pacer,
+    /// macOS: jobs run here, on the main thread. wgpu's Metal surface
+    /// hands work to the main thread (`dispatch_sync`) while drawing, so a
+    /// main thread blocked waiting on a render thread deadlocks.
+    inline: Option<Inline<T>>,
 }
 
 /// A frame finished on the render thread.
@@ -69,6 +77,10 @@ impl<T: Send + 'static> RenderThread<T> {
         let (jobs, inbox) = channel::<(T, Job<T>)>();
         let (finished, done) = channel();
         let (ended_tx, ended) = channel::<Ended>();
+        if cfg!(target_os = "macos") {
+            drop(ended_tx);
+            return Self::with(target, jobs, done, ended, Some((inbox, finished)));
+        }
         let body = move || {
             let run = std::panic::AssertUnwindSafe(|| {
                 for (mut target, job) in inbox {
@@ -84,7 +96,18 @@ impl<T: Send + 'static> RenderThread<T> {
             .threads
             .spawn("rook render", Box::new(body))
             .expect("couldn't start the render thread");
+        Self::with(target, jobs, done, ended, None)
+    }
+
+    fn with(
+        target: T,
+        jobs: Sender<(T, Job<T>)>,
+        done: Receiver<Done<T>>,
+        ended: Receiver<Ended>,
+        inline: Option<Inline<T>>,
+    ) -> Self {
         Self {
+            inline,
             home: Some(target),
             jobs: Some(jobs),
             done,
@@ -177,6 +200,13 @@ impl<T: Send + 'static> RenderThread<T> {
         if jobs.send((target, Box::new(job))).is_err() {
             // Only a panic on the thread closes it; `get` raises it.
             self.get();
+        }
+        if let Some((inbox, finished)) = &self.inline
+            && let Ok((mut target, job)) = inbox.try_recv()
+        {
+            let display = job(&mut target);
+            // Can't fail: `done`, the receiving end, lives in `self` too.
+            let _ = finished.send((target, Instant::now(), display));
         }
         // Serially, its step plus its render.
         if !self.overlapped
