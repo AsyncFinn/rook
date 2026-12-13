@@ -485,9 +485,13 @@ impl App {
         if gfx.window.is_visible() == Some(false) {
             self.frame(event_loop);
             if let Some(gfx) = &mut self.gfx
-                && gfx.frames.get().presented()
+                // macOS hands a hidden window no drawable, so its first
+                // frame can never present: show it once the frame is drawn.
+                && (cfg!(target_os = "macos") || gfx.frames.get().presented())
             {
                 gfx.window.set_visible(true);
+            } else {
+                event_loop.set_control_flow(ControlFlow::Poll);
             }
             return;
         }
